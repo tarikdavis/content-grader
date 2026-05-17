@@ -1,0 +1,9 @@
+name = "content-grader-proxy"
+main = "worker.js"
+compatibility_date = "2026-05-01"
+
+# Optional: pin to your account's account_id (find with `wrangler whoami`)
+# account_id = "..."
+
+# Optional: custom routes if you bind a domain instead of using workers.dev
+# routes = [{ pattern = "proxy.yourdomain.com/*", custom_domain = true }]

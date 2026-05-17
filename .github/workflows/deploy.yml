@@ -1,0 +1,67 @@
+# Deploys to https://tarikdavis.github.io/content-grader/
+#
+# REQUIRED on content-grader → Settings → Secrets → Actions → Repository secrets:
+#   DEPLOY_SSH_KEY = private SSH key with push access to tarikdavis/tarikdavis.github.io
+#
+# Setup notes:
+#   - Generate the deploy key: `ssh-keygen -t ed25519 -C "content-grader-deploy" -f content-grader-deploy -N ""`
+#   - Add the .pub file as a deploy key (Allow write access) on the tarikdavis.github.io repo.
+#   - Paste the private key into this repo's DEPLOY_SSH_KEY secret.
+#   - The proxy/ folder is intentionally NOT deployed — it lives in this repo but
+#     deploys separately via `wrangler deploy` from your machine.
+
+name: Deploy Content Grader to GitHub Pages
+on:
+  push:
+    branches: [main]
+    paths:
+      - "content-grader.html"
+      - "index.html"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-content-grader
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup SSH deploy key
+        run: |
+          set -euo pipefail
+          if [ -z "${{ secrets.DEPLOY_SSH_KEY }}" ]; then
+            echo "::error::Missing DEPLOY_SSH_KEY secret."
+            echo "Generate an SSH keypair, add the public key as a deploy key (with write access) on tarikdavis/tarikdavis.github.io, and add the private key here as DEPLOY_SSH_KEY."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
+
+      - name: Push to tarikdavis.github.io/content-grader
+        run: |
+          set -euo pipefail
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git clone --depth=1 git@github.com:tarikdavis/tarikdavis.github.io.git pages-repo
+          cd pages-repo
+          rm -rf content-grader
+          mkdir -p content-grader
+          cp "${GITHUB_WORKSPACE}/content-grader.html" content-grader/
+          cp "${GITHUB_WORKSPACE}/index.html" content-grader/
+          git add content-grader
+          if git diff --staged --quiet; then
+            echo "No file changes — skipping commit"
+            exit 0
+          fi
+          git commit -m "deploy: content-grader from ${GITHUB_REPOSITORY}@${GITHUB_SHA}"
+          git push origin HEAD
